@@ -66,9 +66,9 @@ Implementation eligibility and validation capability are separate. Creating a fo
 
 Implementer and reviewer are candidate-scoped temporary roles. The side that creates or modifies a candidate is its implementer; the other side independently reviews that candidate. If the reviewer fixes an implementation defect inside accepted remediation, the reviewer becomes implementer of the new candidate and the other side reviews it.
 
-While this cross-AI task is active, do not dispatch any `review` or `critic` family subagent (`reviewL`/`review`/`reviewH`, `criticL`/`critic`/`criticH`); the external peer provides the independent-review role. Other subagents may be used only for narrowly scoped factual investigation.
+While this cross-AI task is active, do not dispatch the `review` or `critic` subagent; the external peer provides the independent-review role. Other subagents may be used only for narrowly scoped factual investigation.
 
-For permitted delegation, reassess the reasoning tier from a lower-cost starting point and use a lower tier when it can reliably gather the required evidence. Keep or raise the tier, including H, when actual difficulty warrants it. This is not an automatic one-step demotion and does not weaken evidence requirements or change scope.
+For permitted delegation, select the subagent by its work role and provide the task requirements, material uncertainty, and evidence needed for the assigned factual investigation.
 
 ## Reference triggers
 

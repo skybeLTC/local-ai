@@ -22,7 +22,7 @@ Shared semantics 與 Web `cross-ai-review` 對齊，但 platform mechanics 不�
 
 Compressed input 先 materialize 到隔離 storage，再正常讀取。Current side 的 handoff 使用 zstd；單檔可直接壓縮，多檔預設集中成一個 `.tar.zst`。Output destination 依 task workspace 固定，不隨 nested repo／tool workdir 漂移；舊 handoff 保留且不強制命名方案。Release format 與 handoff transport 是不同責任。
 
-OpenCode-specific runtime 規則保留在本 skill，例如 cross-AI task 中全面禁用 `critic*`／`review*`、其他 factual subagent 的較低成本 tier 重評、direct repo/Git/toolchain evidence 與 absolute output-directory handling。Web `cross-ai-review` 由獨立的 Web skill／ZIP 維護；OpenCode tree 不保存 standalone Web protocol 副本，也不把 Web ZIP 變成 OpenCode runtime dependency。
+OpenCode-specific runtime 規則保留在本 skill，例如 cross-AI task 中禁止委派 `critic` 或 `review`、其他 Subagent 僅執行範圍明確的事實調查、direct repo/Git/toolchain evidence 與 absolute output-directory handling。Web `cross-ai-review` 由獨立的 Web skill／ZIP 維護；OpenCode tree 不保存 standalone Web protocol 副本，也不把 Web ZIP 變成 OpenCode runtime dependency。
 
 ## 語言與 review mirror
 

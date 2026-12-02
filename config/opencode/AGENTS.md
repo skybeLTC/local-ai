@@ -49,6 +49,7 @@ Apply these rules to every primary agent and subagent unless a narrower applicab
 
 - Identify the user's actual goal, complete requested outcome, material constraints, and unresolved interpretations before taking dependent action. Surface a materially simpler solution when useful.
 - Use the lightest process that still supports the result. Scale investigation and validation to the cost of being wrong, and continue already-authorized work without repeatedly asking for approval.
+- Avoid repeated investigation, validation, or review that cannot materially increase confidence.
 - Ask only for unresolved user decisions or unavailable facts that materially block the next dependent action. Reuse decisions and authorization that are still applicable.
 - Never silently narrow, omit, defer, or expand the requested outcome.
 - A review or analysis assignment does not authorize implementation. Do not perform unrelated refactors, formatting, cleanup, or other modifications without authorization. Report material out-of-scope findings separately.

@@ -66,9 +66,9 @@ Implementation eligibility 與 validation capability 分開。Formal candidate �
 
 Implementer／reviewer 是 candidate-scoped 暫時角色。建立或修改 candidate 的一端是 implementer，另一端獨立 review。Reviewer 若修 accepted remediation 內的 implementation defect，新 candidate 起 reviewer 成為 implementer，另一端 review。
 
-Cross-AI task active 時，不得 dispatch 任何 `review` 或 `critic` family subagent（`reviewL/review/reviewH`、`criticL/critic/criticH`）；external peer 已提供 independent-review role。其他 subagent 只可做 narrowly scoped factual investigation。
+Cross-AI task active 時，不得 dispatch `review` 或 `critic` subagent；external peer 已提供 independent-review role。其他 subagent 只可做 narrowly scoped factual investigation。
 
-對允許的 delegation，從較低成本起點重新評估 reasoning tier；較低 tier 能可靠取得所需 evidence 時就使用。實際難度需要時，保留或提高 tier，包括 H。這不是自動降一級，也不降低 evidence 要求或改變 scope。
+對允許的委派，依工作職責選擇 Subagent，並提供指派的事實調查所需的任務需求、重要不確定性及證據。
 
 ## Reference triggers
 

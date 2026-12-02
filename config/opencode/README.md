@@ -44,23 +44,19 @@ Quota plugin 直接讀取 layered OpenCode config，因此 machine-specific prof
 
 Runtime-managed dependency files（例如 `node_modules/`、`package.json`、`bun.lock`）仍由 OpenCode 或 local build 維護，不納入 shared-config source of truth。更新 plugin 時，先在 satellite repository 完成它自己的 build/test/review，再更新正式 local checkout。
 
-## Shared role 與 reasoning tier
+## Shared role 與 Task Model Router
 
-Agent role 與 reasoning tier 是兩個獨立維度。`generalL/general/generalH` 等同一 role 的三個 agent ID 共用同一份 role prompt 與 role capability；`L`、default、`H` 只表示該次委派工作需要的 reasoning capacity，不代表 workflow risk、domain 或另一套角色行為。
+共用設定依工作職責定義 `general`、`explore`、`scout`、`review`、`critic`，各自以 `description` 說明工作職責，並持有 role prompt、權限與執行步數。角色特有工作方法由對應 prompt 持有。Primary Agent 依工作職責分派任務；Router 適用於該次委派時，由 Router 選擇新 Task 的模型與 variant。
 
-Public config 保留 reasoning tier 的 provider-neutral semantics：agent ID、description、role capability 與 step budget 定義 `L`、default、`H` 的共用意義，但不直接送出 provider-specific reasoning request option。
+Machine profile 持有 Router 設定及 Provider、模型資料。`experimental.task_model_router.exclude_subagents` 是完整 Agent 名稱的排除清單；空陣列表示不排除任何 Subagent。Router 停用或新 Task 的 Agent 被排除時，使用既有固定選模方式。各角色的固定 model 與 variant 仍由 machine profile 持有。
 
-實際 model 與 reasoning 強度由 machine profile 擁有，透過 model assignment 與明確的 reasoning control（目前 work profile 使用 `variant`）指定；只有特定 provider/model 需要的 request option，也留在對應 profile 或 model definition。shared config 不同時設定另一套 `reasoningEffort` / `effort`，避免同一 agent 出現兩個 reasoning control sources。
-
-`steps` 仍是 shared execution budget，目前沿用既有 provisional allocation，尚未宣稱已最佳化；只有出現實際 step exhaustion、明顯浪費或其他可驗證證據時，再把 step allocation 當成獨立問題調整。
-
-Workflow intensity 由 `prompts/build.md` 控制流程保障強度，與 reasoning tier 分開判斷。高風險任務不自動等於 H-tier；H-tier 也不隱含特定 BSP/kernel/Yocto 等 domain knowledge。
+`steps` 仍是 shared execution budget，保留各角色目前的執行步數，不代表模型 reasoning effort；只有實際證據支持時才另行調整。`prompts/build.md` 持有 Primary Agent 的共用委派與驗證規則，依出錯成本調整驗證強度，不採固定流程分級。
 
 ## Permission boundary
 
-Top-level permission 採 restrictive baseline，再由 agent 開啟角色需要的能力。同一 role 的 reasoning tiers 原則上維持相同 capability；目前 `generalL/general/generalH` 都可使用 edit、web 與 `diagnosing-bugs`，tier 不再用來移除 role capability。
+Top-level permission 採 restrictive baseline，再由 agent 開啟角色需要的能力。`general` 可使用 edit、web 與 `diagnosing-bugs`；Router 選模不改變角色的權限。
 
-Local read-only inspection 原則上不因 agent tier 額外阻擋；機密性、隱私或其他明確資料邊界仍優先。External web 即使是 read-only，也屬於 egress boundary，因此只在需要 external/upstream access 的 role 開啟：build、general 與 scout。
+Local read-only inspection 原則上不額外阻擋；機密性、隱私或其他明確資料邊界仍優先。External web 即使是 read-only，也屬於 egress boundary，因此只在需要 external/upstream access 的 role 開啟：build、general 與 scout。
 
 `bash` 維持 restrictive `ask` baseline；不要用 command-name allowlist 假裝能可靠判定 read-only，因 shell redirection、pipeline 或其他 composition 仍可造成寫入。Git publication 類操作維持 explicit deny，避免 agent 自行 push/upload。
 
