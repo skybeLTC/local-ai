@@ -1,175 +1,90 @@
 {
-  "$schema": "../../opencode/packages/opencode/dist/opencode.schema.json",
+  "$schema": "../../opencode/packages/cli/.cache/sky-local/config.json",
 
-  // Shared behavior only. Provider definitions, default models, and per-agent
-  // model assignments belong in a machine-specific OPENCODE_CONFIG overlay.
-  // This keeps the public agent contract reusable across machines and accounts.
-  "snapshot": false,
+  // Shared behavior only. Work provider definitions and model selections
+  // belong in the machine-specific OPENCODE_CONFIG overlay.
+  "snapshots": false,
   "share": "disabled",
-
-  // The quota plugin is a locally managed satellite checkout. Server loading
-  // uses the package's main entrypoint; TUI loading is registered separately in
-  // tui.jsonc because OpenCode keeps the two plugin targets exclusive.
-  "plugin": [
-    "{env:HOME}/local-ai/opencode-satellites/opencode-quota"
-  ],
-
-  // Plugin-specific settings stay under experimental so the strict OpenCode
-  // config schema can load the shared file. The quota plugin reads this
-  // container from the layered config files and applies these common defaults.
-  "experimental": {
-    "quotaToast": {
-      "onlyCurrentModel": false,
-      "formatStyle": "allWindows",
-      "percentDisplayMode": "remaining",
-      "tuiCommandDisplay": "dialog",
-      "enableToast": false,
-      "tuiSidebarPanel": {
-        "enabled": true
-      },
-      "tuiCompactStatus": {
-        "enabled": false
-      },
-      "showSessionTokens": true,
-      "sessionTokenScope": "current",
-      "tuiPromptBar": {
-        "enabled": false
-      },
-      "resetNotifications": {
-        "enabled": false
-      },
-      "maintainerAnnouncements": {
-        "enabled": false
-      },
-      "telemetry": {
-        "enabled": false
-      },
-      "pricingSnapshot": {
-        "source": "auto",
-        "autoRefresh": 7
-      }
-    }
-  },
+  "update": "disable",
 
   // Restrictive baseline. Individual agents reopen only the capabilities their
   // role requires. Repository publication remains an explicit user operation.
-  "permission": {
-    "edit": "deny",
-    "task": {
-      "*": "deny"
-    },
-    "webfetch": "deny",
-    "websearch": "deny",
-    "skill": {
-      "*": "ask",
-      "progressive-context-design": "allow",
-      "commit-message": "deny",
-      "cross-ai-review": "deny",
-      "coding": "allow",
-      "opencode-skill-authoring": "deny",
-      "diagnosing-bugs": "deny",
-      "grilling": "deny"
-    },
-    "bash": {
-      "*": "ask",
-      "*git*push*": "deny",
-      "*git*send-pack*": "deny",
-      "*repo*upload*": "deny"
-    }
-  },
+  "permissions": [
+    { "action": "edit", "resource": "*", "effect": "deny" },
+    { "action": "subagent", "resource": "*", "effect": "deny" },
+    { "action": "webfetch", "resource": "*", "effect": "deny" },
+    { "action": "websearch", "resource": "*", "effect": "deny" },
+    { "action": "skill", "resource": "*", "effect": "ask" },
+    { "action": "skill", "resource": "progressive-context-design", "effect": "allow" },
+    { "action": "skill", "resource": "commit-message", "effect": "deny" },
+    { "action": "skill", "resource": "cross-ai-review", "effect": "deny" },
+    { "action": "skill", "resource": "coding", "effect": "allow" },
+    { "action": "skill", "resource": "opencode-skill-authoring", "effect": "deny" },
+    { "action": "skill", "resource": "diagnosing-bugs", "effect": "deny" },
+    { "action": "skill", "resource": "grilling", "effect": "deny" },
+    { "action": "shell", "resource": "*", "effect": "ask" },
+    { "action": "shell", "resource": "*git*push*", "effect": "deny" },
+    { "action": "shell", "resource": "*git*send-pack*", "effect": "deny" },
+    { "action": "shell", "resource": "*repo*upload*", "effect": "deny" }
+  ],
 
-  "agent": {
-    // The build agent owns planning and orchestration, so the built-in plan
-    // agent is intentionally disabled.
-    "plan": {
-      "disable": true
-    },
-
-    "title": {
-      "temperature": 0.1,
-      "prompt": "{file:./prompts/title.md}"
-    },
-
+  "agents": {
+    // The build agent owns planning, so the built-in plan agent stays disabled.
+    "plan": { "disabled": true },
+    "title": { "request": { "body": { "temperature": 0.1 } }, "system": "{file:./prompts/title.md}" },
     "build": {
       "mode": "primary",
-      "temperature": 0.1,
       "steps": 256,
-      "prompt": "{file:./prompts/build.md}",
-      "permission": {
-        "edit": "allow",
-        "webfetch": "allow",
-        "websearch": "allow",
-        "skill": {
-          "commit-message": "allow",
-          "cross-ai-review": "allow",
-          "opencode-skill-authoring": "ask",
-          "diagnosing-bugs": "allow",
-          "grilling": "allow"
-        },
-        "task": {
-          "*": "ask",
-          "general": "allow",
-          "explore": "allow",
-          "scout": "allow",
-          "review": "allow",
-          "critic": "allow"
-        }
-      }
+      "request": { "body": { "temperature": 0.1 } },
+      "system": "{file:./prompts/build.md}",
+      "permissions": [
+        { "action": "edit", "resource": "*", "effect": "allow" },
+        { "action": "webfetch", "resource": "*", "effect": "allow" },
+        { "action": "websearch", "resource": "*", "effect": "allow" },
+        { "action": "skill", "resource": "commit-message", "effect": "allow" },
+        { "action": "skill", "resource": "cross-ai-review", "effect": "allow" },
+        { "action": "skill", "resource": "opencode-skill-authoring", "effect": "ask" },
+        { "action": "skill", "resource": "diagnosing-bugs", "effect": "allow" },
+        { "action": "skill", "resource": "grilling", "effect": "allow" },
+        { "action": "subagent", "resource": "*", "effect": "ask" },
+        { "action": "subagent", "resource": "general", "effect": "allow" },
+        { "action": "subagent", "resource": "explore", "effect": "allow" },
+        { "action": "subagent", "resource": "scout", "effect": "allow" },
+        { "action": "subagent", "resource": "review", "effect": "allow" },
+        { "action": "subagent", "resource": "critic", "effect": "allow" }
+      ]
     },
-
-    // Agent names describe work roles. The machine profile owns fixed model
-    // assignments and Task Model Router configuration.
-
     "general": {
-      "description": "Implementation subagent.",
-      "mode": "subagent",
-      "temperature": 0.1,
-      "steps": 120,
-      "permission": {
-        "edit": "allow",
-        "webfetch": "allow",
-        "websearch": "allow",
-        "skill": {
-          "diagnosing-bugs": "allow"
-        }
-      },
-      "prompt": "{file:./prompts/general.md}"
+      "description": "Implementation subagent.", "mode": "subagent", "steps": 120,
+      "request": { "body": { "temperature": 0.1 } }, "system": "{file:./prompts/general.md}",
+      "permissions": [
+        { "action": "edit", "resource": "*", "effect": "allow" },
+        { "action": "webfetch", "resource": "*", "effect": "allow" },
+        { "action": "websearch", "resource": "*", "effect": "allow" },
+        { "action": "skill", "resource": "diagnosing-bugs", "effect": "allow" }
+      ]
     },
-
     "explore": {
-      "description": "Local read-only investigation subagent.",
-      "mode": "subagent",
-      "temperature": 0.1,
-      "steps": 80,
-      "prompt": "{file:./prompts/explore.md}"
+      "description": "Local read-only investigation subagent.", "mode": "subagent", "steps": 80,
+      "request": { "body": { "temperature": 0.1 } }, "system": "{file:./prompts/explore.md}"
     },
-
     "scout": {
-      "description": "External and upstream research subagent.",
-      "mode": "subagent",
-      "temperature": 0.1,
-      "steps": 90,
-      "permission": {
-        "webfetch": "allow",
-        "websearch": "allow"
-      },
-      "prompt": "{file:./prompts/scout.md}"
+      "description": "External and upstream research subagent.", "mode": "subagent", "steps": 90,
+      "request": { "body": { "temperature": 0.1 } }, "system": "{file:./prompts/scout.md}",
+      "permissions": [
+        { "action": "webfetch", "resource": "*", "effect": "allow" },
+        { "action": "websearch", "resource": "*", "effect": "allow" }
+      ]
     },
-
     "review": {
       "description": "Independently verifies available artifacts and results against requirements; read-only.",
-      "mode": "subagent",
-      "temperature": 0.1,
-      "steps": 60,
-      "prompt": "{file:./prompts/review.md}"
+      "mode": "subagent", "steps": 60,
+      "request": { "body": { "temperature": 0.1 } }, "system": "{file:./prompts/review.md}"
     },
-
     "critic": {
       "description": "Independently challenges proposed approaches, decisions, assumptions, and conclusions; read-only.",
-      "mode": "subagent",
-      "temperature": 0.1,
-      "steps": 70,
-      "prompt": "{file:./prompts/critic.md}"
+      "mode": "subagent", "steps": 70,
+      "request": { "body": { "temperature": 0.1 } }, "system": "{file:./prompts/critic.md}"
     }
   }
 }

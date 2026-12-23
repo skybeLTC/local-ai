@@ -4,15 +4,14 @@
 
 ## Entry points
 
-- `opencode.jsonc`：shared runtime wiring、agent role、permission、step budget 與 provider-portable agent options。
-- `tui.jsonc`：OpenCode v1 TUI plugin registration；TUI target 不從 `opencode.jsonc` 自動推導。
+- `opencode.jsonc`：V2 共用主設定，持有共用行為、agent 角色、權限與步數。不另外載入 V1 設定。
 - `AGENTS.md`：所有 primary/subagent 都需要進 context 的 global runtime rules。
 - `prompts/`：各 agent 的 role-specific contract；只有該角色執行時才需要對應細節。
 - `skills/`（存在時）：可公開的 workflow / knowledge skills；每個 skill 由自己的 `SKILL.md` 決定 runtime behavior，README / references 保存 deeper design 與 maintenance detail。
 - `skill-reviews/`（存在時）：`skills/` 中英文文字來源的台灣繁中人工檢視版；不是 OpenCode skill source，也不持有第二份 runtime authority。詳細 mapping 與同步規則由 `skill-reviews/README.md` 持有。
 - `README.md`：只負責這個 subsystem 的跨檔案架構、authority 與 maintenance boundary。
 
-需要理解某個 agent 時，先看 `opencode.jsonc` 的該 agent，再沿著 `prompt` file reference 讀對應 `prompts/*.md`。需要理解某個 skill 時，從該 skill 的 `SKILL.md` 開始，不要預先載入整個 skill directory。
+需要理解某個 agent 時，先看 `opencode.jsonc` 的該 agent，再沿著 `system` 的檔案引用讀對應 `prompts/*.md`。需要理解某個 skill 時，從該 skill 的 `SKILL.md` 開始，不要預先載入整個 skill directory。
 
 ## Config layering
 
@@ -21,44 +20,27 @@
 Private profile 負責：
 
 - provider 定義與 endpoint reference
-- `model` / `small_model`
-- `agent.*.model`
+- 預設 `model` 和 `agents.*.model`（含 `agents.title.model`）
 - 只有特定 provider/model 才應持有的 model-level or execution options
-- machine-specific/private skill source registration（`skills.paths`）與其 named skill permission，當 skill 本身不適合放在 public config 時
+- 機器專屬或私有 skill 的來源（`skills`）及其命名權限
 
 Public config 不應包含 credential、account identifier、private endpoint 或 machine-specific model inventory。
 
-OpenCode config validation 使用 sibling `~/local-ai/opencode` checkout 產生的 version-matched schema；schema generation 與 maintenance contract 由 `~/local-ai/opencode/SKY_README.md` 維護。
+OpenCode 設定驗證使用 sibling `~/local-ai/opencode` 的相同 V2 release 所產生的 schema；來源與建置方式見該 checkout 的 `SKY_README.md`。成品隨附的 `cli.json` 是 schema，不是要放進 runtime config 的 CLI 設定。
 
-## Local quota plugin integration
+## 共用角色與未載入的 V1 配套
 
-Quota plugin 的 source checkout 固定位於：
-
-```text
-{env:HOME}/local-ai/opencode-satellites/opencode-quota
-```
-
-`opencode.jsonc` 負責 server plugin registration 與 `experimental.quotaToast` 的 common policy；`tui.jsonc` 另外列出相同 checkout，讓 OpenCode v1 載入它的 target-exclusive TUI entrypoint。這兩個 registration 都是 local path，不是 npm deployment。
-
-Quota plugin 直接讀取 layered OpenCode config，因此 machine-specific profile 可以只覆寫自己擁有的 quota 欄位。work profile 的 provider filter 不應搬到 shared config；home profile 也不應因為 work overlay 的 filter 而改變 provider selection。
-
-Runtime-managed dependency files（例如 `node_modules/`、`package.json`、`bun.lock`）仍由 OpenCode 或 local build 維護，不納入 shared-config source of truth。更新 plugin 時，先在 satellite repository 完成它自己的 build/test/review，再更新正式 local checkout。
-
-## Shared role 與 Task Model Router
-
-共用設定依工作職責定義 `general`、`explore`、`scout`、`review`、`critic`，各自以 `description` 說明工作職責，並持有 role prompt、權限與執行步數。角色特有工作方法由對應 prompt 持有。Primary Agent 依工作職責分派任務；Router 適用於該次委派時，由 Router 選擇新 Task 的模型與 variant。
-
-Machine profile 持有 Router 設定及 Provider、模型資料。`experimental.task_model_router.exclude_subagents` 是完整 Agent 名稱的排除清單；空陣列表示不排除任何 Subagent。Router 停用或新 Task 的 Agent 被排除時，使用既有固定選模方式。各角色的固定 model 與 variant 仍由 machine profile 持有。
+共用設定依工作職責定義 `general`、`explore`、`scout`、`review`、`critic`，持有角色的 prompt、權限及執行步數。Primary agent 依工作職責分派；實際模型與 variant 由機器 profile 指定。這份共用主設定不載入 V1 Quota 或 V1 Task Model Router；舊 TUI plugin 註冊與其設定留在 Git 歷史。
 
 `steps` 仍是 shared execution budget，保留各角色目前的執行步數，不代表模型 reasoning effort；只有實際證據支持時才另行調整。`prompts/build.md` 持有 Primary Agent 的共用委派與驗證規則，依出錯成本調整驗證強度，不採固定流程分級。
 
 ## Permission boundary
 
-Top-level permission 採 restrictive baseline，再由 agent 開啟角色需要的能力。`general` 可使用 edit、web 與 `diagnosing-bugs`；Router 選模不改變角色的權限。
+全域 `permissions` 採限制性預設，再由 agent 開啟角色需要的能力。`general` 可使用 edit、web 與 `diagnosing-bugs`。
 
 Local read-only inspection 原則上不額外阻擋；機密性、隱私或其他明確資料邊界仍優先。External web 即使是 read-only，也屬於 egress boundary，因此只在需要 external/upstream access 的 role 開啟：build、general 與 scout。
 
-`bash` 維持 restrictive `ask` baseline；不要用 command-name allowlist 假裝能可靠判定 read-only，因 shell redirection、pipeline 或其他 composition 仍可造成寫入。Git publication 類操作維持 explicit deny，避免 agent 自行 push/upload。
+`shell` 維持 `ask` 預設；不要用 command-name allowlist 假裝能可靠判定 read-only，因 shell redirection、pipeline 或其他 composition 仍可造成寫入。Git 發布相關的 shell 資源明確拒絕；這是 OpenCode 的工具規則，不是網路沙箱。
 
 Skill-specific permission 應跟著 skill 本身的 adoption 一起加入；不要預先為尚未存在的 skill 維護 named rule。
 

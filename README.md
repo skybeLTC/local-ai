@@ -28,7 +28,6 @@
 │       ├── README.md
 │       ├── AGENTS.md
 │       ├── opencode.jsonc
-│       ├── tui.jsonc
 │       ├── prompts/
 │       └── skills/                    # present as skills are adopted
 ├── opencode-satellites/
