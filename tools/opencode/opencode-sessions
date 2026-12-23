@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# List top-level (non-child), non-archived opencode sessions straight from the
-# opencode sqlite db (via `opencode db ... --format json`).
+# List top-level (non-child), non-archived sessions across projects through
+# the native session list API (via the JSON CLI).
 #
 # Column width/padding here is based on TERMINAL DISPLAY WIDTH (Unicode
 # East_Asian_Width: CJK/fullwidth characters = 2 columns, everything else =
@@ -52,11 +52,9 @@
 # below be computed to always cover the widest possible Updated value, not
 # just the "Updated" header label.
 #
-# Unlike `opencode session list`, this hits the db directly (no session-
-# loading, no TTY pager spawn), so it works from any directory and stays
-# script-friendly.
+# --global does not depend on the caller's project. JSON mode does not spawn a pager.
 #
-# `opencode db`'s JSON output is streamed through a temp file, never through a
+# The JSON output is streamed through a temp file, never through a
 # shell/env-var string: Linux caps any single argv/envp string passed to
 # execve(2) at MAX_ARG_STRLEN (32 pages, ~128KiB). A big enough session list
 # handed to a child process via an env var would fail with E2BIG ("Argument
@@ -97,7 +95,7 @@ esac
 # (64-bit) integer eval, so a value with too many digits (e.g. a 20-digit
 # number) overflows it, and `[ ]` fails with its own "integer expression
 # expected" error instead of comparing — which `if` would just read as
-# "false", silently letting an absurd value through to the SQL LIMIT clause.
+# "false", silently accepting an absurd limit.
 # 15 digits (~10^15) is nowhere near a real session count and stays safely
 # inside 64-bit range.
 if [ -n "$limit" ] && [ "${#limit}" -gt 15 ]; then
@@ -109,14 +107,14 @@ if [ -n "$limit" ] && [ "$limit" -lt 1 ]; then
   exit 2
 fi
 
-QUERY="SELECT id, title, time_updated FROM session WHERE parent_id IS NULL AND time_archived IS NULL ORDER BY time_updated DESC"
-[ -n "$limit" ] && QUERY="$QUERY LIMIT $limit"
+args=(session list --global --format json)
+[ -n "$limit" ] && args+=(--max-count "$limit")
 
 tmp="$(mktemp "${TMPDIR:-/tmp}/opencode-sessions.XXXXXX")"
 trap 'rm -f "$tmp"' EXIT
 
-if ! "$OC" db "$QUERY" --format json > "$tmp"; then
-  echo "opencode-sessions: 查詢失敗(opencode db 執行失敗)" >&2
+if ! "$OC" "${args[@]}" > "$tmp"; then
+  echo "opencode-sessions: 查詢失敗(opencode session list 執行失敗)" >&2
   exit 1
 fi
 
@@ -131,11 +129,11 @@ try:
     with open(path, encoding="utf-8") as f:
         data = json.load(f)
     rows = [
-        (str(row["id"]), str(row["title"]), int(row["time_updated"]))
+        (str(row["id"]), str(row["title"] or "Untitled session"), int(row["updated"]))
         for row in data
     ]
 except (json.JSONDecodeError, TypeError, KeyError, ValueError) as e:
-    print(f"opencode-sessions: 解析 db 回傳資料失敗({e})", file=sys.stderr)
+    print(f"opencode-sessions: 解析 session list 回傳資料失敗({e})", file=sys.stderr)
     sys.exit(1)
 
 if not rows:
