@@ -78,6 +78,7 @@ else:
         else:
             assert all("簽章" in page and "原生 ID" in page and "敏感資料" in page for page in (detail, topic))
             assert "同一次工具呼叫" in topic and "不保證可以匯入" in topic
+            assert "檔案大小" in detail and "不顯示大小摘要" in topic
         for name in (("-n", option) if command == "sessions" else (option,)):
             assert run("help", command, name) == topic
             for flag in ("-h", "--help"):
@@ -130,15 +131,35 @@ else:
         data = output.read_bytes()
         if flags:
             assert data == raw and "未過濾" in report
+            assert "大小" not in report and report.splitlines()[-1] == "模式: 未過濾的原始 OpenCode JSON"
         else:
             expected = json.loads(raw)
             parts = expected["messages"][0]["content"]
             del parts[0]["native"]["reasoningEncryptedContent"], parts[1]["native"]
             assert data == (json.dumps(expected, ensure_ascii=False, indent=2) + "\n").encode()
             assert "預設過濾" in report
+            assert report.splitlines()[-1] == (
+                f"大小: 原始 .json {len(raw)} B > 過濾後 .json {len(data)} B > .zst {archive.stat().st_size} B"
+            )
         assert subprocess.check_output(["zstd", "-dcq", str(archive)]) == data
         for path in (output, archive):
             assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    # Measure UTF-8 bytes, including the final newline, across three size units.
+    text = "測試\uff08A\uff0fB\uff09" * 256
+    large = raw.replace(b"cipher", b"x" * 2**20).replace(b"keep", text.encode())
+    (tmp / "raw.json").write_bytes(large)
+    report = run("export-session", "ses_fixture", call="session export ses_fixture")
+    assert text in output.read_text()
+    assert report.splitlines()[-1] == (
+        f"大小: 原始 .json {len(large) / 2**20:.2f} MiB > "
+        f"過濾後 .json {output.stat().st_size / 1024:.2f} KiB > .zst {archive.stat().st_size} B"
+    )
+
+    # A failed export must not print a success summary.
+    archive.unlink()
+    archive.mkdir()
+    error = run("export-session", "ses_fixture", code=1, call="session export ses_fixture")
+    assert "輸出路徑是目錄" in error and "大小:" not in error
     print(f"PUBLIC_CLI_OK cases={len(passed)}")
 
 

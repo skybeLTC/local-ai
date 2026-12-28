@@ -155,6 +155,16 @@ def validate_export(data):
             raise ValueError("expected native OpenCode assistant content")
 
 
+def format_size(size):
+    if size < 1024:
+        return f"{size} B"
+    for unit in ("KiB", "MiB", "GiB", "TiB"):
+        size /= 1024
+        if size < 1024:
+            break
+    return f"{size:.2f} {unit}"
+
+
 def run(args):
     if not re.fullmatch(r"ses_[A-Za-z0-9_-]+", args.session_id):
         raise ValueError("SESSION_ID 格式不正確")
@@ -181,14 +191,17 @@ def run(args):
             # Do not filter or reserialize: this mode preserves upstream bytes.
             raw.rename(staged_json)
         else:
+            raw_size = raw.stat().st_size
             filtered = filter_metadata(data)
             with staged_json.open("w", encoding="utf-8") as out:
                 json.dump(filtered, out, ensure_ascii=False, indent=2)
                 out.write("\n")
+            filtered_size = staged_json.stat().st_size
 
         with staged_json.open("rb") as content, staged_archive.open("wb") as out:
             subprocess.run(["zstd", "-19", "-T0", "-v", "--rsyncable"], stdin=content, stdout=out, check=True)
-        if staged_archive.stat().st_size == 0:
+        archive_size = staged_archive.stat().st_size
+        if archive_size == 0:
             raise ValueError("zstd produced an empty archive")
         subprocess.run(["zstd", "-t", "-q", "--", str(staged_archive)], check=True)
 
@@ -203,6 +216,9 @@ def run(args):
     print(f"PASS: JSON: {output_json}")
     print(f"PASS: zstd: {output_archive}")
     print("模式: 未過濾的原始 OpenCode JSON" if args.no_filter else "模式: 預設過濾（保留原生 ID、訊息順序與層級）")
+    if not args.no_filter:
+        print(f"大小: 原始 .json {format_size(raw_size)} > "
+              f"過濾後 .json {format_size(filtered_size)} > .zst {format_size(archive_size)}")
 
 
 def interrupted(signum, _frame):
@@ -215,7 +231,8 @@ def main():
         usage="%(prog)s SESSION_ID [--no-filter]",
         description="在目前目錄建立或覆蓋 SESSION_ID.json 和 SESSION_ID.json.zst。\n"
                     "預設移除已知密文、reasoning 簽章與可確認重複的工具欄位。\n"
-                    "保留原生 ID、訊息順序與層級。備份或匯入請加 --no-filter。",
+                    "保留原生 ID、訊息順序與層級。備份或匯入請加 --no-filter。\n"
+                    "預設匯出成功後，最後一行列出原始 JSON、過濾後 JSON 和壓縮檔的檔案大小。",
         epilog="兩種模式都不會遮蔽敏感資料，分享前請先檢查。\n\n"
                "選項說明  opencodeTools export-session --no-filter --help",
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -234,6 +251,7 @@ def main():
         print("""opencodeTools export-session SESSION_ID --no-filter
 
 逐位元組保留 OpenCode 匯出的原始 JSON，適合備份或 opencode session import。
+使用 --no-filter 時不顯示大小摘要。
 省略時會移除已知密文、reasoning 簽章及同一次工具呼叫中可還原的重複欄位。
 預設保留原生 ID、時間、模型與用量，過濾後的 JSON 不保證可以匯入。
 兩種模式都會覆蓋目前目錄的同名 .json 與 .json.zst，也都不會遮蔽敏感資料。

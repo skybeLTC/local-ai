@@ -82,6 +82,8 @@ Root Git 以 `.gitignore` 排除 `/opencode/`、`/private/` 與 `/opencode-satel
 
 兩種模式都產生 `SESSION_ID.json` 與 `SESSION_ID.json.zst`，權限為 `0600`。工具在私有暫存目錄驗證 JSON，以 `zstd -19 -T0 -v --rsyncable` 壓縮並檢查壓縮檔，然後逐一替換兩個輸出檔。兩檔無法同時原子替換。執行時需要 `opencode`、`python3` 和 `zstd`。
 
+預設匯出成功後，最後一行依序顯示原始 JSON、過濾後 JSON 與壓縮檔的實際大小。原始大小取自本次 OpenCode 匯出的暫存檔。`>` 表示處理順序，小檔案可能因縮排或壓縮格式而變大。`--no-filter` 不顯示這行摘要。
+
 兩種模式都不遮蔽敏感資料。訊息、工具輸出、附件與檔案 URL 可能含有機密資訊、本機路徑或完整圖片，加入 Git 或分享前請先檢查。
 
 #### 預設過濾規則
@@ -106,7 +108,7 @@ Root Git 以 `.gitignore` 排除 `/opencode/`、`/private/` 與 `/opencode-satel
 在公開 repo 根目錄執行下列測試。兩者都使用測試資料，不需啟動 OpenCode 或讀取真實 session。
 
 - `python3 -I -B tools/opencode/test_export_metadata.py` 檢查過濾條件、欄位順序、原生引用與重複過濾結果，成功時顯示 `OK`。
-- `python3 -I -B tools/opencode/test_cli.py` 檢查公開入口、說明、兩種匯出模式與實際壓縮結果，成功時顯示 `PUBLIC_CLI_OK`。
+- `python3 -I -B tools/opencode/test_cli.py` 檢查公開入口、說明、兩種匯出模式、檔案大小摘要與實際壓縮結果，成功時顯示 `PUBLIC_CLI_OK`。
 
 Local runtime entry：`~/.local/bin/opencodeTools -> ~/local-ai/bin/opencodeTools`。切換此 symbolic link 須等兩個 repository 完成整合與驗證後再執行。
 
