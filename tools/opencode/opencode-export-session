@@ -215,7 +215,7 @@ def run(args):
 
     print(f"PASS: JSON: {output_json}")
     print(f"PASS: zstd: {output_archive}")
-    print("模式: 未過濾的原始 OpenCode JSON" if args.no_filter else "模式: 預設過濾（保留原生 ID、訊息順序與層級）")
+    print("模式: 未過濾的原始 OpenCode JSON" if args.no_filter else "模式: 預設過濾 (保留原生 ID、訊息順序與層級)")
     if not args.no_filter:
         print(f"大小: 原始 .json {format_size(raw_size)} > "
               f"過濾後 .json {format_size(filtered_size)} > .zst {format_size(archive_size)}")
@@ -256,7 +256,7 @@ def main():
 預設保留原生 ID、時間、模型與用量，過濾後的 JSON 不保證可以匯入。
 兩種模式都會覆蓋目前目錄的同名 .json 與 .json.zst，也都不會遮蔽敏感資料。
 
-範例（請換成實際的 session ID）
+範例 (請換成實際的 session ID)
   opencodeTools export-session ses_example --no-filter""")
         return 0
     args = parser.parse_args()

@@ -28,7 +28,7 @@ USAGE
   cat <<'USAGE'
   help [command [option]]                         查看總覽、指令或選項說明
 
-完整用法  opencodeTools <command> --help [option]（或 -h）
+完整用法  opencodeTools <command> --help [option] (或 -h)
 USAGE
   if (( private_enabled )); then
     "$PRIVATE" --usage-notes
