@@ -71,15 +71,42 @@ Root Git 以 `.gitignore` 排除 `/opencode/`、`/private/` 與 `/opencode-satel
 - `opencodeTools sessions -n 20` 或 `opencodeTools sessions --max-count 20` 最多列出 20 筆。
 - `opencodeTools sessions --all` 逐頁取得全部符合條件的 session，不能與 `-n` 或 `--max-count` 併用。原本依賴完整清單的腳本請加上 `--all`。
 
-**匯出會覆蓋目前目錄的同名檔案。** 將 `SESSION_ID` 換成列表中的實際 ID，執行 `opencodeTools export-session SESSION_ID`，產生 `SESSION_ID.json` 與 `SESSION_ID.json.zst`。兩個工具都使用原生 CLI，不直接查 SQLite。
+### 匯出 session
 
-`opencode session export` 只匯出指定 session 的 settled transcript，不遞迴匯出 child。預設沿 `info`、typed `messages` 和 assistant `content` 原有結構與順序，去除指定的模型／時間／執行統計、已知訊息上與頂層相同的 `sessionID`，以及文字恰為空字串的 reasoning。保留 session、message、tool 的 `id`、關聯 ID、location 與未知 payload。只移除已知 native provider metadata 的內部識別與加密欄位，以及 `tool.state.metadata.model`，不推測 V2 tool content 與 metadata 是否重複，也不遞迴過濾附件。
+**兩種模式都會覆蓋目前目錄的同名檔案。** 將 `SESSION_ID` 換成列表中的實際 ID。工具呼叫原生 `opencode session export`，只匯出指定 session 已寫入的對話紀錄，不會遞迴匯出子 session，也不直接查詢 SQLite。
 
-使用 `--no-filter` 完全不進行過濾，逐位元組保留 OpenCode 原始 JSON，適合備份或 `opencode session import`；預設過濾後的 JSON 不保證能匯入。兩種模式都以 `zstd -19 -T0 -v --rsyncable` 壓縮，並覆蓋同名檔案；產物權限為 `0600`。先在私有暫存目錄完成 JSON 與壓縮驗證，再逐一替換輸出檔；兩檔不是原子交易。預設 JSON 經重新序列化，保留 key／array 順序，但不保證原始空白及縮排。
+| 用途 | 指令 | JSON 內容 |
+| --- | --- | --- |
+| 閱讀與分析 | `opencodeTools export-session SESSION_ID` | 預設過濾並重新序列化，保留欄位順序與陣列順序，不保證原始縮排或可重新匯入 |
+| 備份或 `opencode session import` | `opencodeTools export-session SESSION_ID --no-filter` | 逐位元組保留 OpenCode 原始 JSON |
 
-檔案 URL 可能內含完整 base64 圖片或本機路徑；對話、工具輸出亦可能含有機密資訊。過濾 metadata 不等於去識別化，不可未檢查就加入 Git 或對外分享。依賴 `opencode`、`python3`、`zstd`。
+兩種模式都產生 `SESSION_ID.json` 與 `SESSION_ID.json.zst`，權限為 `0600`。工具在私有暫存目錄驗證 JSON，以 `zstd -19 -T0 -v --rsyncable` 壓縮並檢查壓縮檔，然後逐一替換兩個輸出檔。兩檔無法同時原子替換。執行時需要 `opencode`、`python3` 和 `zstd`。
 
-在公開 repo 根目錄執行 `python3 -I -B tools/opencode/test_cli.py` 測試公開入口與實際壓縮流程，成功會顯示 `PUBLIC_CLI_OK`。另執行 `python3 -I -B tools/opencode/test_export_metadata.py` 檢查過濾結果，成功時結束狀態碼為 0。兩者都不讀取真實 session。
+兩種模式都不遮蔽敏感資料。訊息、工具輸出、附件與檔案 URL 可能含有機密資訊、本機路徑或完整圖片，加入 Git 或分享前請先檢查。
+
+#### 預設過濾規則
+
+只刪除指定欄位，不改寫內容、不合併重複的 skill 呼叫、不新增引用。保留所有訊息與內容片段，包括文字為空的 reasoning。保留原生 ID、引用、時間、模型、用量、錯誤、附件和未知欄位。只有因過濾而變空的選用物件才會一併移除，其餘層級不變。
+
+- 在 assistant 的 reasoning 片段中，移除 `native` 內已知的密文與簽章字串。包括直接存放及位於 `openai` 下的 `reasoningEncryptedContent`，以及直接存放及位於 `anthropic` 下的 `signature`、`redactedData`。
+- 在已完成的 compaction 中，只處理 `native.messages` 內 assistant 的 reasoning 和 compaction 片段。移除 `encrypted` 字串及 reasoning 的 `providerMetadata` 內上述已知 Provider 的密文與簽章，保留摘要、識別資訊與整個訊息序列。
+
+工具欄位僅在同一次呼叫已完成、結果只有一個文字片段，且能從保留資料完整還原該欄位時移除。下表的欄位路徑以 `state.metadata` 為起點。
+
+| 工具 | 可移除的欄位 | 比對條件 |
+| --- | --- | --- |
+| `read` | `preview` | 等於檔案顯示內容的前 20 行或目錄清單的前 20 筆，不足 20 時取全部 |
+| `read` | `display.text` | 顯示範圍與行數相符，逐行加上正確行號後，與輸出中唯一的 `<content>` 區塊逐字相符 |
+| `apply_patch` | `diff` | 等於依原順序在每份 `files[].patch` 後加一個換行字元再串接的結果 |
+| `bash` | `output` | 與輸出文字完全一致，包含結尾換行 |
+| `todowrite` | `todos` | 各項只含 `content`、`status`、`priority` 三個字串欄位，清單與輸入相同，且序列化後與輸出文字完全一致 |
+
+### 公開工具的離線測試
+
+在公開 repo 根目錄執行下列測試。兩者都使用測試資料，不需啟動 OpenCode 或讀取真實 session。
+
+- `python3 -I -B tools/opencode/test_export_metadata.py` 檢查過濾條件、欄位順序、原生引用與重複過濾結果，成功時顯示 `OK`。
+- `python3 -I -B tools/opencode/test_cli.py` 檢查公開入口、說明、兩種匯出模式與實際壓縮結果，成功時顯示 `PUBLIC_CLI_OK`。
 
 Local runtime entry：`~/.local/bin/opencodeTools -> ~/local-ai/bin/opencodeTools`。切換此 symbolic link 須等兩個 repository 完成整合與驗證後再執行。
 

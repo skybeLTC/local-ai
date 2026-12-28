@@ -13,63 +13,132 @@ import sys
 import tempfile
 
 
-# Filter only identified execution metadata. Keep unknown metadata and
-# conversation payloads, including tool attachments, unchanged.
-# Retain relation IDs; drop a sessionID only when it repeats top-level info.id.
-# Default mode removes empty-text reasoning parts, never whole messages.
-# --no-filter remains byte-identical to the upstream OpenCode export.
-SESSION_INFO_METADATA = {
-    "projectID", "time", "agent", "model", "cost", "tokens",
-}
-ASSISTANT_METADATA = {"agent", "model", "cost", "tokens"}
-COMPACTION_METADATA = {"model", "cost", "tokens"}
-# Only remove established provider-internal bookkeeping. Preserve phase,
-# compaction markers, tool caller provenance, and future metadata keys.
-PART_NATIVE_METADATA = {
-    "openai": {"itemId", "reasoningEncryptedContent"},
-    "anthropic": {"signature"},
-}
-
-
-def without_keys(value, keys):
-    # Python dict iteration keeps the original JSON member order.
-    return {key: item for key, item in value.items() if key not in keys}
-
-
-def filter_native(native):
-    result = {}
-    for key, value in native.items():
-        if key in PART_NATIVE_METADATA and isinstance(value, dict):
-            retained = without_keys(value, PART_NATIVE_METADATA[key])
-            if retained or not value:
-                result[key] = retained
-        else:
-            result[key] = value
+# Delete only known payloads. Never collapse an array, move a value, or infer
+# references from other messages. Preserve empty objects that were already empty.
+def filter_object(parent, key, transform, *args):
+    value = parent.get(key)
+    if not isinstance(value, dict) or not value:
+        return parent
+    result = parent.copy()
+    child = transform(value, *args)
+    if child:
+        result[key] = child
+    else:
+        del result[key]
     return result
+
+
+def without_strings(record, *keys):
+    return {k: v for k, v in record.items() if k not in keys or not isinstance(v, str)}
+
+
+def filter_providers(metadata):
+    metadata = filter_object(metadata, "openai", without_strings, "reasoningEncryptedContent")
+    return filter_object(metadata, "anthropic", without_strings, "signature", "redactedData")
+
+
+def filter_reasoning(native):
+    # Current exports store the active provider's fields directly in native.
+    return filter_providers(without_strings(native, "reasoningEncryptedContent", "signature", "redactedData"))
+
+
+def filter_checkpoint_part(part):
+    if not isinstance(part, dict) or part.get("type") not in ("compaction", "reasoning"):
+        return part
+    result = without_strings(part, "encrypted")
+    if part["type"] == "reasoning":
+        result = filter_object(result, "providerMetadata", filter_providers)
+    return result
+
+
+def filter_checkpoint_message(message):
+    # native.messages uses the model protocol's role/content schema.
+    if not isinstance(message, dict) or message.get("role") != "assistant":
+        return message
+    content = message.get("content")
+    if not isinstance(content, list):
+        return message
+    return {**message, "content": [filter_checkpoint_part(part) for part in content]}
+
+
+def filter_read(metadata, output):
+    display = metadata.get("display")
+    if not isinstance(display, dict):
+        return
+    if display.get("type") == "directory":
+        lines = display.get("entries")
+        if not isinstance(lines, list) or not all(isinstance(line, str) for line in lines):
+            return
+    elif display.get("type") == "file" and isinstance(display.get("text"), str):
+        lines = display["text"].split("\n")
+        start, end = display.get("lineStart"), display.get("lineEnd")
+        # Require an unambiguous, complete block for the displayed range.
+        if (type(start) is int and type(end) is int and start > 0
+                and end == start + len(lines) - 1 and output.count("<content>\n") == 1):
+            numbered = "\n".join(f"{i}: {line}" for i, line in enumerate(lines, start))
+            if "<content>\n" + numbered + "\n\n" in output:
+                metadata["display"] = without_strings(display, "text")
+    else:
+        return
+    if metadata.get("preview") == "\n".join(lines[:20]):
+        del metadata["preview"]
+
+
+def filter_tool_metadata(original, name, inputs, output):
+    metadata = original.copy()
+    if name == "read":
+        filter_read(metadata, output)
+    elif name == "bash" and metadata.get("output") == output:
+        del metadata["output"]
+    elif name == "apply_patch":
+        files = metadata.get("files")
+        if (isinstance(files, list) and files
+                and all(isinstance(f, dict) and isinstance(f.get("patch"), str) for f in files)
+                and metadata.get("diff") == "".join(f["patch"] + "\n" for f in files)):
+            del metadata["diff"]
+    elif name == "todowrite":
+        todos = metadata.get("todos")
+        # Require the original input and the exact serialized output. A future
+        # todo with its own ID or extra fields must survive in both places.
+        if (isinstance(todos, list) and isinstance(inputs, dict) and todos == inputs.get("todos")
+                and all(isinstance(t, dict) and set(t) == {"content", "status", "priority"}
+                        and all(isinstance(v, str) for v in t.values()) for t in todos)
+                and json.dumps(todos, ensure_ascii=False, indent=2) == output):
+            del metadata["todos"]
+    return metadata
 
 
 def filter_part(part):
     if not isinstance(part, dict):
         raise ValueError("invalid message part")
-    if part.get("type") not in ("text", "reasoning", "tool"):
+    if part.get("type") == "reasoning":
+        return filter_object(part, "native", filter_reasoning)
+    if part.get("type") != "tool" or part.get("name") not in ("read", "bash", "apply_patch", "todowrite"):
         return part
-    result = {}
-    for key, value in part.items():
-        if key == "time" and part["type"] in ("reasoning", "tool"):
-            continue
-        if key == "native" and isinstance(value, dict):
-            filtered = filter_native(value)
-            if filtered or not value:
-                result[key] = filtered
-            continue
-        if key == "state" and part["type"] == "tool" and isinstance(value, dict):
-            metadata = value.get("metadata")
-            if isinstance(metadata, dict):
-                # Output is a content array, not the V1 output string. Do not infer duplicates.
-                result[key] = {**value, "metadata": without_keys(metadata, {"model"})}
-                continue
-        result[key] = value
-    return result
+    state = part.get("state")
+    if not isinstance(state, dict) or state.get("status") != "completed":
+        return part
+    content = state.get("content")
+    if (not isinstance(content, list) or len(content) != 1 or not isinstance(content[0], dict)
+            or content[0].get("type") != "text" or not isinstance(content[0].get("text"), str)):
+        return part
+    filtered = filter_object(state, "metadata", filter_tool_metadata, part["name"], state.get("input"), content[0]["text"])
+    return {**part, "state": filtered}
+
+
+def filter_message(message):
+    if message["type"] == "assistant":
+        return {**message, "content": [filter_part(part) for part in message["content"]]}
+    if message["type"] == "compaction" and message.get("status") == "completed":
+        native = message.get("native")
+        if isinstance(native, dict) and isinstance(native.get("messages"), list):
+            window = [filter_checkpoint_message(item) for item in native["messages"]]
+            return {**message, "native": {**native, "messages": window}}
+    return message
+
+
+def filter_metadata(data):
+    return {**data, "messages": [filter_message(message) for message in data["messages"]]}
 
 
 def validate_export(data):
@@ -84,35 +153,6 @@ def validate_export(data):
             raise ValueError("expected native OpenCode message")
         if message["type"] == "assistant" and not isinstance(message.get("content"), list):
             raise ValueError("expected native OpenCode assistant content")
-
-
-def filter_metadata(data):
-    result = {}
-    for key, value in data.items():
-        if key == "info":
-            result[key] = without_keys(value, SESSION_INFO_METADATA)
-        elif key == "messages":
-            result[key] = [filter_message(message, data["info"]["id"]) for message in value]
-        else:
-            result[key] = value
-    return result
-
-
-def filter_message(message, session_id):
-    # Unknown event types are copied intact. IDs on known records are retained
-    # except a redundant reference back to the exported session itself.
-    if message["type"] not in ("assistant", "user", "synthetic", "system", "skill", "shell", "compaction",
-                               "agent-switched", "model-switched", "location-switched", "idle"):
-        return message
-    result = {k: v for k, v in message.items() if k != "time" and (k != "sessionID" or v != session_id)}
-    if message["type"] == "compaction":
-        return without_keys(result, COMPACTION_METADATA)
-    if message["type"] != "assistant":
-        return result
-    result = without_keys(result, ASSISTANT_METADATA)
-    result["content"] = [filter_part(part) for part in result["content"]
-                         if not (isinstance(part, dict) and part.get("type") == "reasoning" and part.get("text") == "")]
-    return result
 
 
 def run(args):
@@ -162,7 +202,7 @@ def run(args):
 
     print(f"PASS: JSON: {output_json}")
     print(f"PASS: zstd: {output_archive}")
-    print("模式: 未過濾的原始 OpenCode JSON" if args.no_filter else "模式: 原始結構 JSON（已過濾結構性 metadata）")
+    print("模式: 未過濾的原始 OpenCode JSON" if args.no_filter else "模式: 預設過濾（保留原生 ID、訊息順序與層級）")
 
 
 def interrupted(signum, _frame):
@@ -174,8 +214,9 @@ def main():
         prog="opencodeTools export-session",
         usage="%(prog)s SESSION_ID [--no-filter]",
         description="在目前目錄建立或覆蓋 SESSION_ID.json 和 SESSION_ID.json.zst。\n"
-                    "預設過濾部分執行 metadata，過濾後的 JSON 不保證可以匯入。",
-        epilog="匯出內容可能含敏感資料，分享前請先檢查。\n\n"
+                    "預設移除已知密文、reasoning 簽章與可確認重複的工具欄位。\n"
+                    "保留原生 ID、訊息順序與層級。備份或匯入請加 --no-filter。",
+        epilog="兩種模式都不會遮蔽敏感資料，分享前請先檢查。\n\n"
                "選項說明  opencodeTools export-session --no-filter --help",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         add_help=False,
@@ -193,8 +234,9 @@ def main():
         print("""opencodeTools export-session SESSION_ID --no-filter
 
 逐位元組保留 OpenCode 匯出的原始 JSON，適合備份或 opencode session import。
-省略時會過濾部分執行 metadata，過濾後的 JSON 不保證可以匯入。
-兩種模式都會覆蓋目前目錄的同名 .json 與 .json.zst，分享前請先檢查敏感資料。
+省略時會移除已知密文、reasoning 簽章及同一次工具呼叫中可還原的重複欄位。
+預設保留原生 ID、時間、模型與用量，過濾後的 JSON 不保證可以匯入。
+兩種模式都會覆蓋目前目錄的同名 .json 與 .json.zst，也都不會遮蔽敏感資料。
 
 範例（請換成實際的 session ID）
   opencodeTools export-session ses_example --no-filter""")

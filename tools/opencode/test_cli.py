@@ -40,7 +40,11 @@ else:
 """)
     fake.chmod(0o700)
     (tmp / "list.json").write_text('[{"id":"ses_fixture","title":"中文標題","updated":1}]')
-    raw = b'{"info":{"id":"ses_fixture","location":{}, "cost":3},"messages":[]}\n'
+    # Deliberately non-canonical bytes to catch reserialization in --no-filter.
+    raw = (b'{"info":{"id":"ses_fixture","location":{}, "cost":3},"messages":['
+           b'{"type":"assistant","id":"msg_a","sessionID":"ses_fixture","content":['
+           b'{"type":"reasoning","text":"","native":{"itemId":"r","reasoningEncryptedContent":"cipher"}},'
+           b'{"type":"reasoning","text":"keep","native":{"anthropic":{"signature":"sig"}}}]}]}\n')
     (tmp / "raw.json").write_bytes(raw)
     passed = []
 
@@ -71,6 +75,9 @@ else:
         assert ("15 位數" if command == "sessions" else "逐位元組") in topic
         if command == "sessions":
             assert all("預設 32 筆" in page and "--all" in page for page in (detail, topic))
+        else:
+            assert all("簽章" in page and "原生 ID" in page and "敏感資料" in page for page in (detail, topic))
+            assert "同一次工具呼叫" in topic and "不保證可以匯入" in topic
         for name in (("-n", option) if command == "sessions" else (option,)):
             assert run("help", command, name) == topic
             for flag in ("-h", "--help"):
@@ -119,12 +126,16 @@ else:
     assert run("sessions", call=default) == ""
 
     for flags in ((), ("--no-filter",)):
-        run("export-session", "ses_fixture", *flags, call="session export ses_fixture")
+        report = run("export-session", "ses_fixture", *flags, call="session export ses_fixture")
         data = output.read_bytes()
         if flags:
-            assert data == raw
+            assert data == raw and "未過濾" in report
         else:
-            assert "cost" not in json.loads(data)["info"]
+            expected = json.loads(raw)
+            parts = expected["messages"][0]["content"]
+            del parts[0]["native"]["reasoningEncryptedContent"], parts[1]["native"]
+            assert data == (json.dumps(expected, ensure_ascii=False, indent=2) + "\n").encode()
+            assert "預設過濾" in report
         assert subprocess.check_output(["zstd", "-dcq", str(archive)]) == data
         for path in (output, archive):
             assert stat.S_IMODE(path.stat().st_mode) == 0o600
