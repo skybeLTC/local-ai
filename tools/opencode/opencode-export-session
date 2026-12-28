@@ -171,14 +171,34 @@ def interrupted(signum, _frame):
 
 def main():
     parser = argparse.ArgumentParser(
-        prog="opencodeTools --export-session",
-        description="匯出 session JSON 與 .json.zst（預設過濾結構性 metadata，並覆蓋既有輸出）。",
+        prog="opencodeTools export-session",
+        usage="%(prog)s SESSION_ID [--no-filter]",
+        description="在目前目錄建立或覆蓋 SESSION_ID.json 和 SESSION_ID.json.zst。\n"
+                    "預設過濾部分執行 metadata，過濾後的 JSON 不保證可以匯入。",
+        epilog="匯出內容可能含敏感資料，分享前請先檢查。\n\n"
+               "選項說明  opencodeTools export-session --no-filter --help",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        add_help=False,
     )
-    parser.add_argument("session_id", metavar="SESSION_ID")
-    parser.add_argument(
+    options = parser.add_argument_group("參數")
+    options.add_argument("session_id", metavar="SESSION_ID", help="用 opencodeTools sessions 查詢 session ID")
+    options.add_argument(
         "--no-filter", action="store_true",
-        help="不套用任何過濾，逐位元組保留 OpenCode 原始 JSON（適合備份或 opencode session import）",
+        help="保留 OpenCode 原始 JSON，適合備份或匯入",
     )
+    options.add_argument("-h", "--help", action="help", help="查看指令或選項說明")
+    if len(sys.argv) > 2 and sys.argv[1] in ("-h", "--help"):
+        if sys.argv[2:] != ["--no-filter"]:
+            parser.error("找不到這個選項。請用 opencodeTools export-session --help 查看清單。")
+        print("""opencodeTools export-session SESSION_ID --no-filter
+
+逐位元組保留 OpenCode 匯出的原始 JSON，適合備份或 opencode session import。
+省略時會過濾部分執行 metadata，過濾後的 JSON 不保證可以匯入。
+兩種模式都會覆蓋目前目錄的同名 .json 與 .json.zst，分享前請先檢查敏感資料。
+
+範例（請換成實際的 session ID）
+  opencodeTools export-session ses_example --no-filter""")
+        return 0
     args = parser.parse_args()
     signal.signal(signal.SIGTERM, interrupted)
     signal.signal(signal.SIGHUP, interrupted)

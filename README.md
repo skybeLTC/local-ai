@@ -22,7 +22,9 @@
 ├── tools/
 │   └── opencode/
 │       ├── opencode-sessions
-│       └── opencode-export-session
+│       ├── opencode-export-session
+│       ├── test_cli.py
+│       └── test_export_metadata.py
 ├── config/
 │   └── opencode/
 │       ├── README.md
@@ -50,17 +52,34 @@ Root Git 以 `.gitignore` 排除 `/opencode/`、`/private/` 與 `/opencode-satel
 
 ## Public OpenCode helpers
 
-`bin/opencodeTools` 是公開的 CLI 入口；`tools/opencode/opencode-sessions` 處理通用 session 列表，`tools/opencode/opencode-export-session` 處理 session 匯出、metadata 過濾與壓縮。`--sessions`、`--export-session` 與 `--help` 不依賴 private repository。
+`bin/opencodeTools` 是公開的 CLI 入口。`sessions`、`export-session` 和 `help` 都能在沒有 private repository 的環境使用。子命令前不加 `--`。
 
-這些工具搭配 V2 fork 的 `opencode session list --global --format json` 和 `opencode session export`，不直接查 SQLite。`--sessions` 跨 project 逐頁列頂層、未封存 session，依更新時間排序；不指定 `--max-count` 時不限於前 100 筆，仍按 terminal display width 對齊。
+說明分三層。查看說明不會查詢或匯出 session。
+
+| 想查的內容 | 用法 | 等效寫法 |
+| --- | --- | --- |
+| 目前可用的指令與常用參數 | `opencodeTools help` | `opencodeTools --help` |
+| 一個指令的完整參數 | `opencodeTools help sessions` | `opencodeTools sessions --help` |
+| 一個選項的限制、預設行為與範例 | `opencodeTools help sessions -n` | `opencodeTools sessions -n --help` |
+
+`-h` 和 `--help` 等效。選項也可以放在 `--help` 後面，例如 `opencodeTools sessions --help --max-count`。查詢時只填一個選項名稱，保留前面的短橫線，不必填值。要了解原始匯出模式，請用 `opencodeTools help export-session --no-filter`。
 
 如果同層另有 `private/bin/opencodeTools-private`，且目前的 `OPENCODE_CONFIG` 指向該 private checkout 的 work profile，dispatcher 才載入 private 擴充指令。擴充程式本身負責辨識環境；public 不保存 work 專屬指令清單或內部設定。
 
-執行 `opencodeTools --export-session SESSION_ID`，會在目前目錄建立或覆蓋 `SESSION_ID.json` 與 `SESSION_ID.json.zst`。原生匯出只含指定 session 的 settled transcript，不遞迴匯出 child。預設沿 `info`、typed `messages` 和 assistant `content` 原有結構與順序，去除指定的模型／時間／執行統計、已知訊息上與頂層相同的 `sessionID`，以及文字恰為空字串的 reasoning。保留 session、message、tool 的 `id`、關聯 ID、location 與未知 payload。只移除已知 native provider metadata 的內部識別與加密欄位，以及 `tool.state.metadata.model`；不推測 V2 tool content 與 metadata 是否重複，也不遞迴過濾附件。
+`opencodeTools sessions` 跨專案列出最近更新的 **32 筆**未封存頂層 session，依更新時間由新到舊排序，按終端機顯示寬度對齊。工具會將筆數上限直接傳給 V2 fork 的 `opencode session list --global --format json`。
+
+- `opencodeTools sessions -n 20` 或 `opencodeTools sessions --max-count 20` 最多列出 20 筆。
+- `opencodeTools sessions --all` 逐頁取得全部符合條件的 session，不能與 `-n` 或 `--max-count` 併用。原本依賴完整清單的腳本請加上 `--all`。
+
+**匯出會覆蓋目前目錄的同名檔案。** 將 `SESSION_ID` 換成列表中的實際 ID，執行 `opencodeTools export-session SESSION_ID`，產生 `SESSION_ID.json` 與 `SESSION_ID.json.zst`。兩個工具都使用原生 CLI，不直接查 SQLite。
+
+`opencode session export` 只匯出指定 session 的 settled transcript，不遞迴匯出 child。預設沿 `info`、typed `messages` 和 assistant `content` 原有結構與順序，去除指定的模型／時間／執行統計、已知訊息上與頂層相同的 `sessionID`，以及文字恰為空字串的 reasoning。保留 session、message、tool 的 `id`、關聯 ID、location 與未知 payload。只移除已知 native provider metadata 的內部識別與加密欄位，以及 `tool.state.metadata.model`，不推測 V2 tool content 與 metadata 是否重複，也不遞迴過濾附件。
 
 使用 `--no-filter` 完全不進行過濾，逐位元組保留 OpenCode 原始 JSON，適合備份或 `opencode session import`；預設過濾後的 JSON 不保證能匯入。兩種模式都以 `zstd -19 -T0 -v --rsyncable` 壓縮，並覆蓋同名檔案；產物權限為 `0600`。先在私有暫存目錄完成 JSON 與壓縮驗證，再逐一替換輸出檔；兩檔不是原子交易。預設 JSON 經重新序列化，保留 key／array 順序，但不保證原始空白及縮排。
 
 檔案 URL 可能內含完整 base64 圖片或本機路徑；對話、工具輸出亦可能含有機密資訊。過濾 metadata 不等於去識別化，不可未檢查就加入 Git 或對外分享。依賴 `opencode`、`python3`、`zstd`。
+
+在公開 repo 根目錄執行 `python3 -I -B tools/opencode/test_cli.py` 測試公開入口與實際壓縮流程，成功會顯示 `PUBLIC_CLI_OK`。另執行 `python3 -I -B tools/opencode/test_export_metadata.py` 檢查過濾結果，成功時結束狀態碼為 0。兩者都不讀取真實 session。
 
 Local runtime entry：`~/.local/bin/opencodeTools -> ~/local-ai/bin/opencodeTools`。切換此 symbolic link 須等兩個 repository 完成整合與驗證後再執行。
 

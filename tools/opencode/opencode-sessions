@@ -59,21 +59,52 @@
 # execve(2) at MAX_ARG_STRLEN (32 pages, ~128KiB). A big enough session list
 # handed to a child process via an env var would fail with E2BIG ("Argument
 # list too long"); a temp file has no such cap.
-#
-# Invoke via:
-#   opencodeTools --sessions                 全部 session,最新在前
-#   opencodeTools --sessions -n 20            只列最新 20 筆(正整數,>=1)
-#   opencodeTools --sessions --max-count 20   同上
 set -euo pipefail
 
-PY="$(command -v python3 || true)"
-[ -n "$PY" ] || { echo "找不到 python3" >&2; exit 1; }
-OC="$(command -v opencode || true)"
-[ -n "$OC" ] || { echo "找不到 opencode(不在 PATH 上)" >&2; exit 1; }
-
 limit=""
+all=0
 while [ "$#" -gt 0 ]; do
   case "$1" in
+    -h|--help)
+      if (( $# > 1 )); then
+        case "$2" in
+          -n|--max-count)
+            cat <<'HELP'
+opencodeTools sessions -n N
+也可寫成 --max-count N 或 --max-count=N。
+
+最多列出最近更新的 N 筆未封存頂層 session，跨專案合計。
+N 是大於 0 的整數，最多 15 位數。預設 32 筆，不能與 --all 併用。
+
+範例  opencodeTools sessions -n 20
+HELP
+            exit 0 ;;
+          --all)
+            cat <<'HELP'
+opencodeTools sessions --all
+
+取消預設的 32 筆上限，跨專案列出全部未封存的頂層 session。
+最近更新的排在前面。不能與 -n 或 --max-count 併用。
+
+範例  opencodeTools sessions --all
+HELP
+            exit 0 ;;
+          *) echo '找不到這個選項。請用 opencodeTools sessions --help 查看清單。' >&2; exit 2 ;;
+        esac
+      fi
+      cat <<'HELP'
+opencodeTools sessions [-n N | --max-count N | --all]
+  跨專案列出未封存的頂層 session，最近更新的排在前面。
+  -n N, --max-count N  最多列出 N 筆，預設 32 筆
+  --all                列出全部，不能與筆數限制併用
+  -h, --help [option]  查看指令或選項說明
+
+選項說明  opencodeTools sessions -n --help
+HELP
+      exit 0 ;;
+    --all)
+      all=1
+      shift ;;
     -n|--max-count)
       [ "$#" -ge 2 ] || { echo "opencode-sessions: $1 需要接一個數字" >&2; exit 2; }
       limit="$2"
@@ -87,6 +118,11 @@ while [ "$#" -gt 0 ]; do
     *)  echo "opencode-sessions: 多餘的參數 $1" >&2; exit 2 ;;
   esac
 done
+if (( all )); then
+  [[ -z "$limit" ]] || { echo "opencode-sessions: --all 不能與 -n 或 --max-count 併用" >&2; exit 2; }
+else
+  limit="${limit:-32}"
+fi
 case "$limit" in
   "") ;;
   *[!0-9]*) echo "opencode-sessions: -n/--max-count 需要正整數,收到:$limit" >&2; exit 2 ;;
@@ -106,6 +142,11 @@ if [ -n "$limit" ] && [ "$limit" -lt 1 ]; then
   echo "opencode-sessions: -n/--max-count 需要正整數(>=1),收到:$limit" >&2
   exit 2
 fi
+
+PY="$(command -v python3 || true)"
+[ -n "$PY" ] || { echo "找不到 python3" >&2; exit 1; }
+OC="$(command -v opencode || true)"
+[ -n "$OC" ] || { echo "找不到 opencode(不在 PATH 上)" >&2; exit 1; }
 
 args=(session list --global --format json)
 [ -n "$limit" ] && args+=(--max-count "$limit")
