@@ -32,13 +32,15 @@ OpenCode 設定驗證使用 sibling `~/local-ai/opencode` 的相同 V2 release �
 
 共用設定依工作職責定義 `general`、`explore`、`scout`、`review`、`critic`，持有角色的 prompt、權限及執行步數。Primary agent 依工作職責分派；實際模型與 variant 由機器 profile 指定。這份共用主設定不載入 V1 Quota 或 V1 Task Model Router；舊 TUI plugin 註冊與其設定留在 Git 歷史。
 
+這是預設分工。需要合併本機與公開查證的 profile 可在原生 `agents` 中停用 `scout`，指定既有 `explore` 使用 [explore-research.md](prompts/explore-research.md) 並只對該角色開啟 `websearch`、`webfetch`。這是同一角色的替代提示，不是新角色或相容別名。未選用的 profile 沿用原分工；派工以當次有效角色與權限為準。
+
 `steps` 仍是 shared execution budget，保留各角色目前的執行步數，不代表模型 reasoning effort；只有實際證據支持時才另行調整。`prompts/build.md` 持有 Primary Agent 的共用委派與驗證規則，依出錯成本調整驗證強度，不採固定流程分級。
 
 ## Permission boundary
 
 全域 `permissions` 採限制性預設，再由 agent 開啟角色需要的能力。`general` 可使用 edit、web 與 `diagnosing-bugs`。
 
-Local read-only inspection 原則上不額外阻擋；機密性、隱私或其他明確資料邊界仍優先。External web 即使是 read-only，也屬於 egress boundary，因此只在需要 external/upstream access 的 role 開啟：build、general 與 scout。
+Local read-only inspection 原則上不額外阻擋；機密性、隱私或其他明確資料邊界仍優先。External web 即使是 read-only，也屬於 egress boundary，因此只在需要 external/upstream access 的角色開啟：預設為 `build`、`general` 與 `scout`；使用合併查證的 profile 由 `explore` 接手 `scout` 的公開查證能力。
 
 `shell` 維持 `ask` 預設；不要用 command-name allowlist 假裝能可靠判定 read-only，因 shell redirection、pipeline 或其他 composition 仍可造成寫入。Git 發布相關的 shell 資源明確拒絕；這是 OpenCode 的工具規則，不是網路沙箱。
 
