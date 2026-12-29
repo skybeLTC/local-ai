@@ -1,5 +1,5 @@
 {
-  "$schema": "../../opencode/packages/cli/.cache/sky-local/config.json",
+  "$schema": "../../opencode/packages/cli/dist/config.json",
 
   // Shared behavior only. Work provider definitions and model selections
   // belong in the machine-specific OPENCODE_CONFIG overlay.

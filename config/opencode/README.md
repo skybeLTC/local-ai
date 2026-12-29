@@ -26,7 +26,9 @@ Private profile 負責：
 
 Public config 不應包含 credential、account identifier、private endpoint 或 machine-specific model inventory。
 
-OpenCode 設定驗證使用 sibling `~/local-ai/opencode` 的相同 V2 release 所產生的 schema；來源與建置方式見該 checkout 的 `SKY_README.md`。成品隨附的 `cli.json` 是 schema，不是要放進 runtime config 的 CLI 設定。
+共用設定與 V2 profile 的 `$schema` 都引用相鄰 `~/local-ai/opencode` 同版建置的 `config.json`。建置方式與輸出位置見該 checkout 的 `SKY_README.md`。若使用獨立的建置目錄，請先將該版已驗證的兩份 schema 放在相鄰 checkout 的相同相對位置，逐檔比對安裝版後再更新引用。若編輯器依符號連結所在目錄解析相對路徑，請從 repo 的實體路徑開啟設定檔。
+
+CLI 偏好設定由 OpenCode 在本機管理。需要本機驗證時，只調整既有偏好設定的 `$schema`，指向同次建置的 `cli.json`。兩者檔名相同，請勿用 schema 覆蓋偏好設定或為此預建空檔。
 
 ## 共用角色與未載入的 V1 配套
 
