@@ -1,0 +1,11 @@
+{
+  "sidebar": { "show": true, "sessionTokens": true },
+  "statusLine": { "show": false },
+  "toast": { "show": false },
+  "words": { "sessionTokens": "current" },
+  "providers": {
+    "off": ["external"],
+    "checking": { "waitForQuotaReset": false }
+  },
+  "system": { "telemetry": false, "exportFile": false }
+}
