@@ -1,11 +1,35 @@
 {
-  "sidebar": { "show": true, "sessionTokens": true },
+  "sidebar": {
+    "show": true,
+    "sessionTokens": true,
+    "resetCredits": "countdown"
+  },
   "statusLine": { "show": false },
   "toast": { "show": false },
-  "words": { "sessionTokens": "current" },
+  "words": {
+    "sessionTokens": "current",
+    "percent": "bare",
+    "reset": "compact"
+  },
   "providers": {
     "off": ["external"],
-    "checking": { "waitForQuotaReset": false }
+    "checking": {
+      "waitForQuotaReset": false
+    },
+    "openai": {
+      "resetCredits": true
+    }
   },
-  "system": { "telemetry": false, "exportFile": false }
+  "system": {
+    "telemetry": false,
+    "exportFile": false,
+    "oldCommands": false
+  },
+  "colors": {
+    "levelBy": "pace"
+  },
+  "layout": {
+    "providerGap": 0,
+    "bar": "line"
+  }
 }
